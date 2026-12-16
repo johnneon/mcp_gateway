@@ -298,6 +298,13 @@ describe('connector-contract: Production registry includes registered product co
     expect(listed.map((connector) => connector.id)).toContain('mailru');
     expect(listed.map((connector) => connector.id)).toContain('gmail');
   });
+
+  it('Production export includes Trello alongside Gmail and Mail.ru', () => {
+    const listed = productionConnectorRegistry.listPublic();
+    expect(listed.map((connector) => connector.id)).toContain('trello');
+    expect(listed.map((connector) => connector.id)).toContain('gmail');
+    expect(listed.map((connector) => connector.id)).toContain('mailru');
+  });
 });
 
 describe('connector-contract: Native connector tools', () => {

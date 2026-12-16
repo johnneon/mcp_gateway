@@ -105,6 +105,16 @@ docker run -d \
 
 Admin stays on loopback. The UI is `http://127.0.0.1:3200`. The MCP check is `GET http://127.0.0.1:3100/health`. The named volume is mounted at `/data`, the same role as Compose's `gateway-data`.
 
+## Connector credentials
+
+The admin account form asks for values you create at the provider. The gateway does not run OAuth. Hosts and ports are fixed in each connector; the form does not ask for them.
+
+- [Gmail](docs/connectors/gmail.md) — `imap.gmail.com:993`, `smtp.gmail.com:465`
+- [Mail.ru](docs/connectors/mail-ru.md) — `imap.mail.ru:993`, `smtp.mail.ru:465`
+- [Trello](docs/connectors/trello.md) — `api.trello.com:443`
+
+The index is [docs/connectors/README.md](docs/connectors/README.md).
+
 ## Author
 
 [Efimovich Evgenii](https://github.com/johnneon)
