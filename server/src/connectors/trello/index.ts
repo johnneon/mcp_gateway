@@ -19,10 +19,6 @@ function jsonResult(value: unknown): NativeToolResult {
   return { content: [{ type: 'text', text: JSON.stringify(value) }] };
 }
 
-function emptyJson(text: string): NativeToolResult {
-  return { content: [{ type: 'text', text }] };
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -86,6 +82,71 @@ function projectList(value: unknown): { id: string; name: string; closed: boolea
   };
 }
 
+function readNullableString(record: Record<string, unknown>, key: string): string | null {
+  if (!Object.prototype.hasOwnProperty.call(record, key) || record[key] === null) {
+    return null;
+  }
+  const value = record[key];
+  if (typeof value === 'string') {
+    return value;
+  }
+  throw new ToolFailure(TRELLO_REQUEST_FAILED);
+}
+
+function readNullableNumber(record: Record<string, unknown>, key: string): number | null {
+  if (!Object.prototype.hasOwnProperty.call(record, key) || record[key] === null) {
+    return null;
+  }
+  const value = record[key];
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  throw new ToolFailure(TRELLO_REQUEST_FAILED);
+}
+
+function projectCardSummary(value: unknown): {
+  id: string;
+  name: string;
+  idList: string;
+  due: string | null;
+  pos: number | null;
+} {
+  if (!isRecord(value)) {
+    throw new ToolFailure(TRELLO_REQUEST_FAILED);
+  }
+  return {
+    id: readStringField(value, 'id'),
+    name: readStringField(value, 'name'),
+    idList: readStringField(value, 'idList'),
+    due: readNullableString(value, 'due'),
+    pos: readNullableNumber(value, 'pos'),
+  };
+}
+
+function projectCard(value: Record<string, unknown>): {
+  id: string;
+  name: string;
+  desc: string;
+  idList: string;
+  idBoard: string;
+  due: string | null;
+  closed: boolean;
+  url: string;
+  pos: number | null;
+} {
+  return {
+    id: readStringField(value, 'id'),
+    name: readStringField(value, 'name'),
+    desc: readStringField(value, 'desc'),
+    idList: readStringField(value, 'idList'),
+    idBoard: readStringField(value, 'idBoard'),
+    due: readNullableString(value, 'due'),
+    closed: readClosed(value),
+    url: readStringField(value, 'url'),
+    pos: readNullableNumber(value, 'pos'),
+  };
+}
+
 function requireArray(value: unknown): unknown[] {
   if (!Array.isArray(value)) {
     throw new ToolFailure(TRELLO_REQUEST_FAILED);
@@ -108,9 +169,28 @@ const listLists: NativeToolHandler = async (args, accountValues, egressClient) =
   return jsonResult(requireArray(payload).map(projectList));
 };
 
-const listCards: NativeToolHandler = () => emptyJson('[]');
+const listCards: NativeToolHandler = async (args, accountValues, egressClient) => {
+  const boardId = assertTrelloId(args.boardId);
+  const payload = await trelloJson(
+    egressClient,
+    accountValues,
+    `/1/boards/${boardId}/cards?filter=open&fields=id,name,idList,due,pos`,
+  );
+  return jsonResult(requireArray(payload).map(projectCardSummary));
+};
 
-const getCard: NativeToolHandler = () => emptyJson('{}');
+const getCard: NativeToolHandler = async (args, accountValues, egressClient) => {
+  const cardId = assertTrelloId(args.cardId);
+  const payload = await trelloJson(
+    egressClient,
+    accountValues,
+    `/1/cards/${cardId}?fields=id,name,desc,idList,idBoard,due,closed,url,pos`,
+  );
+  if (!isRecord(payload)) {
+    throw new ToolFailure(TRELLO_REQUEST_FAILED);
+  }
+  return jsonResult(projectCard(payload));
+};
 
 const MEMBERS_ME_PATH = '/1/members/me';
 
