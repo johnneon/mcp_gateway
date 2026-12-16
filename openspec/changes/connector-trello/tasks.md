@@ -18,4 +18,4 @@
 
 ## 5. Full package check
 
-- [ ] 5.1 From the repository root, run `npm test`, `npm run typecheck`, `npm run lint`, `npm run format:check`, and `npm run build`. Every scenario title in `openspec/changes/connector-trello/specs/` is the name of at least one test. The diff adds no file under `web/`, does not edit `mcp-gateway-spec.md`, and does not edit `openspec/specs/`. Check: every command exits 0.
+- [x] 5.1 From the repository root, run `npm test`, `npm run typecheck`, `npm run lint`, `npm run format:check`, and `npm run build`. Every scenario title in `openspec/changes/connector-trello/specs/` is the name of at least one test. The diff adds no file under `web/`, does not edit `mcp-gateway-spec.md`, and does not edit `openspec/specs/`. Check: every command exits 0.
