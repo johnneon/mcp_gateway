@@ -15,6 +15,7 @@ import type {
 } from './contract.js';
 import { gmailConnector } from './gmail/index.js';
 import { mailruConnector } from './mailru/index.js';
+import { trelloConnector } from './trello/index.js';
 
 const ID_PATTERN = /^[a-z0-9]+$/;
 const TOOL_NAME_PATTERN = /^[a-z0-9_]+$/;
@@ -444,4 +445,5 @@ export function buildConnectorRegistry(modules: readonly ConnectorModule[]): Con
 export const productionConnectorRegistry: ConnectorRegistry = buildConnectorRegistry([
   gmailConnector,
   mailruConnector,
+  trelloConnector,
 ]);
