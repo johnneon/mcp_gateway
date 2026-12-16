@@ -6,6 +6,7 @@ import { productionConnectorRegistry } from '../../../src/connectors/registry.js
 import { createAdminApp } from '../../../src/http/createAdminApp.js';
 import type { JsonObject } from '../../../src/store/codec.js';
 import type { EncryptedStore } from '../../../src/store/store.js';
+import { createTrelloFakeEgress, type RecordedTrelloRequest } from './fake-egress.js';
 
 const API_KEY_FIELD = { name: 'apikey', label: 'API key', type: 'secret', required: true };
 const TOKEN_FIELD = { name: 'token', label: 'Token', type: 'secret', required: true };
@@ -138,6 +139,166 @@ describe('connector-trello: Trello connector module identity and fields', () => 
     expect(keys).not.toContain('help');
     expect(keys).not.toContain('helpText');
     expect(keys).not.toContain('allowedDestinations');
+  });
+});
+
+const FIXTURE_API_KEY = 'trello-fixture-api-key-UNIQUE';
+const FIXTURE_TOKEN = 'trello-fixture-token-UNIQUE';
+
+function authorizationValue(): string {
+  return `OAuth oauth_consumer_key="${FIXTURE_API_KEY}", oauth_token="${FIXTURE_TOKEN}"`;
+}
+
+function pathAndQuery(path: string): { path: string; query: string } {
+  const splitAt = path.indexOf('?');
+  if (splitAt === -1) {
+    return { path, query: '' };
+  }
+  return { path: path.slice(0, splitAt), query: path.slice(splitAt + 1) };
+}
+
+function expectSecretsAbsentFromPath(recorded: RecordedTrelloRequest): void {
+  const parts = pathAndQuery(recorded.path);
+  expect(parts.path).not.toContain(FIXTURE_API_KEY);
+  expect(parts.path).not.toContain(FIXTURE_TOKEN);
+  expect(parts.query).not.toContain(FIXTURE_API_KEY);
+  expect(parts.query).not.toContain(FIXTURE_TOKEN);
+}
+
+function accountRows(store: EncryptedStore): JsonObject[] {
+  const accounts = store.read().accounts;
+  if (!Array.isArray(accounts)) {
+    return [];
+  }
+  return accounts.filter((row): row is JsonObject => row !== null && typeof row === 'object');
+}
+
+describe('connector-trello: API key and token travel only in the Authorization header', () => {
+  it('Connection check sends credentials in the Authorization header only', async () => {
+    const store = createMemoryStore({});
+    const transport = createTrelloFakeEgress({
+      onRequest: () => ({ status: 200, body: '{"id":"member-1"}' }),
+    });
+    const app = createAdminApp({
+      store,
+      connectorRegistry: productionConnectorRegistry,
+      egressTransport: transport,
+    });
+
+    const response = await request(app)
+      .post('/api/accounts')
+      .set('Content-Type', 'application/json')
+      .send({
+        connector: 'trello',
+        label: 'Boards',
+        values: { apikey: FIXTURE_API_KEY, token: FIXTURE_TOKEN },
+      });
+
+    expect(response.status).toBe(201);
+    expect(transport.requests).toEqual([
+      {
+        method: 'GET',
+        host: 'api.trello.com',
+        port: 443,
+        path: '/1/members/me',
+        headers: { Authorization: authorizationValue() },
+      },
+    ]);
+    const recorded = transport.requests[0];
+    expect(recorded).toBeDefined();
+    if (recorded !== undefined) {
+      expectSecretsAbsentFromPath(recorded);
+    }
+  });
+});
+
+describe('connector-trello: Trello connection check uses GET /1/members/me', () => {
+  it('Successful check against a fake member response', async () => {
+    const store = createMemoryStore({});
+    const transport = createTrelloFakeEgress({
+      onRequest: () => ({
+        status: 200,
+        body: '{"id":"member-1","username":"ada"}',
+      }),
+    });
+    const app = createAdminApp({
+      store,
+      connectorRegistry: productionConnectorRegistry,
+      egressTransport: transport,
+    });
+
+    const response = await request(app)
+      .post('/api/accounts')
+      .set('Content-Type', 'application/json')
+      .send({
+        connector: 'trello',
+        label: 'Boards',
+        values: { apikey: FIXTURE_API_KEY, token: FIXTURE_TOKEN },
+      });
+
+    expect(response.status).toBe(201);
+    expect(accountRows(store)).toHaveLength(1);
+    expect(accountRows(store)[0]?.connector).toBe('trello');
+    expect(response.text).not.toContain(FIXTURE_API_KEY);
+    expect(response.text).not.toContain(FIXTURE_TOKEN);
+  });
+
+  it('Failed check when Trello returns a non-2xx body', async () => {
+    const store = createMemoryStore({});
+    const transport = createTrelloFakeEgress({
+      onRequest: () => ({
+        status: 401,
+        body: `${FIXTURE_API_KEY} ${FIXTURE_TOKEN} check-body-marker`,
+      }),
+    });
+    const app = createAdminApp({
+      store,
+      connectorRegistry: productionConnectorRegistry,
+      egressTransport: transport,
+    });
+
+    const response = await request(app)
+      .post('/api/accounts')
+      .set('Content-Type', 'application/json')
+      .send({
+        connector: 'trello',
+        label: 'Boards',
+        values: { apikey: FIXTURE_API_KEY, token: FIXTURE_TOKEN },
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.text).toBe('Connection check failed');
+    expect(response.text).not.toContain(FIXTURE_API_KEY);
+    expect(response.text).not.toContain(FIXTURE_TOKEN);
+    expect(response.text).not.toContain('check-body-marker');
+    expect(accountRows(store)).toEqual([]);
+  });
+
+  it('Failed check when the fake server aborts', async () => {
+    const store = createMemoryStore({});
+    const transport = createTrelloFakeEgress({
+      onRequest: () => 'abort',
+    });
+    const app = createAdminApp({
+      store,
+      connectorRegistry: productionConnectorRegistry,
+      egressTransport: transport,
+    });
+
+    const response = await request(app)
+      .post('/api/accounts')
+      .set('Content-Type', 'application/json')
+      .send({
+        connector: 'trello',
+        label: 'Boards',
+        values: { apikey: FIXTURE_API_KEY, token: FIXTURE_TOKEN },
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.text).toBe('Connection check failed');
+    expect(response.text).not.toContain(FIXTURE_API_KEY);
+    expect(response.text).not.toContain(FIXTURE_TOKEN);
+    expect(accountRows(store)).toEqual([]);
   });
 });
 

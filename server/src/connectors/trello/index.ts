@@ -1,4 +1,10 @@
-import type { NativeConnectorModule, NativeToolHandler, NativeToolResult } from '../contract.js';
+import type {
+  AccountFieldValues,
+  NativeConnectorModule,
+  NativeEgressClient,
+  NativeToolHandler,
+  NativeToolResult,
+} from '../contract.js';
 
 export const TRELLO_HOST = 'api.trello.com';
 export const TRELLO_PORT = 443;
@@ -17,8 +23,40 @@ const listCards: NativeToolHandler = () => emptyJson('[]');
 
 const getCard: NativeToolHandler = () => emptyJson('{}');
 
-function trelloCheckConnection(): void {
-  return undefined;
+const MEMBERS_ME_PATH = '/1/members/me';
+
+function authorizationHeader(accountValues: AccountFieldValues): string {
+  const apiKey = accountValues.apikey ?? '';
+  const token = accountValues.token ?? '';
+  return `OAuth oauth_consumer_key="${apiKey}", oauth_token="${token}"`;
+}
+
+function isSuccessStatus(status: number): boolean {
+  return status >= 200 && status <= 299;
+}
+
+async function trelloGet(
+  egressClient: NativeEgressClient,
+  accountValues: AccountFieldValues,
+  path: string,
+): Promise<{ status: number; body: Uint8Array }> {
+  return await egressClient.httpsRequest({
+    host: TRELLO_HOST,
+    port: TRELLO_PORT,
+    method: 'GET',
+    path,
+    headers: { Authorization: authorizationHeader(accountValues) },
+  });
+}
+
+async function trelloCheckConnection(
+  accountValues: AccountFieldValues,
+  egressClient: NativeEgressClient,
+): Promise<void> {
+  const response = await trelloGet(egressClient, accountValues, MEMBERS_ME_PATH);
+  if (!isSuccessStatus(response.status)) {
+    throw new Error('Trello connection check failed');
+  }
 }
 
 export const trelloConnector: NativeConnectorModule = {
